@@ -1,6 +1,8 @@
 # Twizzler Tantrum
 
-A portrait Godot 4.3 sandbox set in a British school canteen. Jamie Turnip is a fictional cartoon chef with a lot to say about school dinners. Play as long as you like with an unlimited supply of turkey twizzlers.
+A portrait Godot 4.3 sandbox set in a British TV studio kitchen. Jamie Turnip is a fictional cartoon chef with a lot to say about school dinners. Play as long as you like with an unlimited supply of turkey twizzlers. Select **Play** to start. **Menu** returns to the title and clears the current session.
+
+<img src="docs/title.webp" width="30%" alt="Twizzler Tantrum title screen"> <img src="docs/studio.webp" width="30%" alt="Jamie in the studio kitchen"> <img src="docs/feed.webp" width="30%" alt="Jamie reacting in Feed mode">
 
 | Mode | Touch or mouse |
 | --- | --- |
@@ -37,4 +39,6 @@ For a native Android build, install the Android SDK and JDK 17, configure their 
 
 Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** once. A pull request runs the smoke test and builds the Web export. Pushes to `main` deploy the tested build automatically. Use **Actions → Godot Web and GitHub Pages → Run workflow** on `main` for a manual deployment. The GitHub Pages deployment job reports the published URL.
 
-After deployment, open https://sambreakgod.github.io/twizzler-tantrum/ in a WebGL 2 browser. Tap or click the game to enable browser audio. The game fits its portrait play area inside the available screen and keeps swipes on the canvas. The loading screen shows Jamie and the download progress while Godot starts.
+After deployment, open https://sambreakgod.github.io/twizzler-tantrum/ in a WebGL 2 browser. Tap or click the game to enable browser audio. The game fits its portrait play area inside the available screen and keeps swipes on the canvas. The animated logo and progress bar appear while Godot starts.
+
+The interface uses Lilita One by Juan Montoreano, distributed under the [SIL Open Font License](art/OFL.txt).

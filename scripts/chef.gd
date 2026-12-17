@@ -1,14 +1,20 @@
 extends Node2D
 
-const HEAD = preload("res://art/head.svg")
-const JACKET = preload("res://art/jacket.svg")
-const INK := Color("#382d33")
+const SMILE := preload("res://art/smile.webp")
+const BLINK := preload("res://art/blink.webp")
+const WINCE := preload("res://art/wince.webp")
+const GASP := preload("res://art/gasp.webp")
+const CHEW := preload("res://art/chew.webp")
+const JACKET := preload("res://art/jacket.webp")
+const ARM := preload("res://art/arm.webp")
+const LEG := preload("res://art/leg.webp")
+const INK := Color("#401930")
 const SKIN := Color("#ffc496")
-const SHIRT := Color("#fff8e6")
-const DENIM := Color("#537da0")
-const SAUCE := Color("#b95335")
+const SAUCE := Color("#b52319")
 const REST := Vector2(268, 510)
 
+var on_title := true
+var anticipating := false
 var parts: Dictionary = {}
 var pose: Dictionary = {}
 var marks: Array[Dictionary] = []
@@ -20,13 +26,15 @@ var clock := 0.0
 var fullness := 0.0
 
 func _ready() -> void:
-	var torso := _part("torso", REST, Vector2(86, 108), 4.5)
-	var head := _part("head", REST + Vector2(0, -108), Vector2(100, 102), 2.5)
+	var torso := _part("torso", REST, Vector2(123, 135), 4.5)
+	var head := _part("head", REST + Vector2(0, -108), Vector2(148, 192), 2.5)
+	# Include the tall toque while keeping the neck joint at the collar.
+	head.get_child(0).position.y = -28
 	_pin(torso, head, REST + Vector2(0, -59))
 	for side in [-1, 1]:
 		var id := "l" if side == -1 else "r"
-		var arm := _part(id + "arm", REST + Vector2(54 * side, -3), Vector2(25, 65), 0.8, -side * 0.27)
-		var wrist := _part(id + "hand", REST + Vector2(69 * side, 44), Vector2(27, 45), 0.65, -side * 0.2)
+		var arm := _part(id + "arm", REST + Vector2(54 * side, -3), Vector2(36, 65), 0.8, -side * 0.27)
+		var wrist := _part(id + "hand", REST + Vector2(69 * side, 44), Vector2(36, 58), 0.65, -side * 0.2)
 		var thigh := _part(id + "thigh", REST + Vector2(22 * side, 77), Vector2(32, 65), 1.4, -side * 0.07)
 		var shin := _part(id + "shin", REST + Vector2(25 * side, 131), Vector2(31, 62), 1.1, -side * 0.05)
 		_pin(torso, arm, REST + Vector2(47 * side, -29))
@@ -84,7 +92,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func mouth() -> Vector2:
-	return parts.head.transform * Vector2(1, 40)
+	return _head_pose() * Vector2(6, 23)
 
 func strike(body: RigidBody2D, contact: Vector2, impulse: Vector2) -> void:
 	body.apply_impulse(impulse, (contact - body.position).limit_length(32))
@@ -94,7 +102,7 @@ func strike(body: RigidBody2D, contact: Vector2, impulse: Vector2) -> void:
 	var local_contact := body.to_local(contact)
 	local_contact = local_contact.limit_length(43.0 if body == parts.head or body == parts.torso else 19.0)
 	if body == parts.head:
-		local_contact = Vector2(-54 if local_contact.x < 0 else 54, clampf(local_contact.y, -8, 32))
+		local_contact = Vector2(-68 if local_contact.x < 0 else 63, clampf(local_contact.y, -8, 32))
 	elif body == parts.torso:
 		local_contact.x /= 1.0 + fullness * 0.45
 	marks.append({"body": body, "at": local_contact, "seed": randf()})
@@ -104,46 +112,78 @@ func feed() -> void:
 	chew_time = 0.92
 	parts.head.apply_central_impulse(Vector2(0, -22))
 
+func _head_pose() -> Transform2D:
+	var head: RigidBody2D = parts.head
+	var breath := sin(clock * 2.6)
+	var nod := sin(clock * 1.7) * 0.036
+	var bounce := sin(reaction_time * 25) * reaction_time * 0.28
+	var munch := absf(sin(chew_time * 14)) * minf(chew_time * 5, 1)
+	var stretch := bounce - munch * 0.075 + sin(burp_time * 6.54) * 0.13
+	var origin := head.position + Vector2(0, breath * 3 + munch * 4)
+	return Transform2D(head.rotation + nod, Vector2(1 - stretch, 1 + stretch), 0, origin)
+
+func _expression() -> Texture2D:
+	if reaction_time > 0.31:
+		return WINCE
+	if reaction_time > 0.06 or burp_time > 0 or anticipating or chew_time > 0.78:
+		return GASP
+	if chew_time > 0.23:
+		return CHEW
+	if chew_time > 0 or fmod(clock, 3.81) > 3.66:
+		return BLINK
+	return SMILE
+
 func _draw() -> void:
-	if parts.is_empty():
-		return
-	for id in ["lthigh", "rthigh", "lshin", "rshin", "larm", "rarm", "lhand", "rhand", "torso", "head"]:
-		var body: RigidBody2D = parts[id]
-		var scale_x := 1.0 + fullness * 0.45 if id == "torso" else 1.0
-		draw_set_transform(body.position, body.rotation, Vector2(scale_x, 1))
-		match id:
-			"head":
-				draw_texture(HEAD, Vector2(-77, -77))
-				_draw_face()
-			"torso":
-				draw_texture(JACKET, Vector2(-53, -62))
-			"lthigh", "rthigh":
-				_sleeve(Vector2(0, -22), Vector2(0, 25), 33, DENIM)
-				draw_line(Vector2(-9, -17), Vector2(-9, 24), Color("#83aac0"), 2, true)
-			"lshin", "rshin":
-				_sleeve(Vector2(0, -22), Vector2(0, 22), 30, DENIM)
-				draw_line(Vector2(-8, -15), Vector2(-8, 19), Color("#83aac0"), 2, true)
-				var toe := -15.0 if id == "lshin" else 15.0
-				_sleeve(Vector2(0, 26), Vector2(toe, 28), 23, Color("#573f43"))
-				draw_line(Vector2(-13, 34), Vector2(13, 34), Color("#ddc6a1"), 3, true)
-			"larm", "rarm":
-				_sleeve(Vector2(0, -19), Vector2(0, 18), 27, SHIRT)
-			"lhand", "rhand":
-				_sleeve(Vector2(0, -14), Vector2(0, 9), 24, SHIRT)
-				_sleeve(Vector2(0, 13), Vector2(0, 20), 20, SKIN)
-				draw_line(Vector2(3, 15), Vector2(5, 22), Color("#d78c70"), 2, true)
-		for mark in marks:
-			if mark.body == body:
-				_draw_mark(mark.at, mark.seed, id == "head")
+	var stage := Transform2D.IDENTITY
+	if on_title:
+		stage = Transform2D(0, Vector2.ONE * 1.33, 0, Vector2(270, 539) - REST * 1.33)
+	var breath := sin(clock * 2.6)
+	for side in [-1, 1]:
+		var prefix := "l" if side < 0 else "r"
+		var thigh: RigidBody2D = parts[prefix + "thigh"]
+		var shin: RigidBody2D = parts[prefix + "shin"]
+		var arm: RigidBody2D = parts[prefix + "arm"]
+		var hand: RigidBody2D = parts[prefix + "hand"]
+		var hip: Vector2 = parts.torso.transform * Vector2(27 * side, 40)
+		var knee := shin.transform * Vector2(5 * side, -27)
+		var foot := shin.transform * Vector2(5 * side, 45)
+		_limb(stage, LEG, hip, knee, foot, 79, 0.46, side)
+		var shoulder: Vector2 = parts.torso.transform * Vector2(side * (51 + fullness * 21), -39 + breath * 2)
+		var elbow := arm.transform * Vector2(side * (14 + fullness * 17), 21)
+		var fist := hand.transform * Vector2(side * (14 + fullness * 17 + breath * 3), 40)
+		_limb(stage, ARM, shoulder, elbow, fist, 58, 0.51, side)
+		for part in [thigh, shin, arm, hand]:
+			draw_set_transform_matrix(stage * part.transform)
+			_marks(part)
+	var gulp := sin(clampf((0.32 - chew_time) / 0.32, 0, 1) * PI) * 0.07
+	var jacket_scale := Vector2(1 + fullness * 0.45 + gulp - breath * 0.012, 1 - breath * 0.018)
+	draw_set_transform_matrix(stage * parts.torso.transform.scaled_local(jacket_scale))
+	draw_texture_rect(JACKET, Rect2(-73, -57, 146, 143), false)
+	_marks(parts.torso)
+	draw_set_transform_matrix(stage * _head_pose())
+	draw_texture_rect(_expression(), Rect2(-101, -157, 190, 234), false)
+	_marks(parts.head)
 	draw_set_transform(Vector2.ZERO)
 
-func _sleeve(a: Vector2, b: Vector2, width: float, colour: Color) -> void:
-	draw_line(a, b, INK, width + 7, true)
-	draw_circle(a, (width + 7) * 0.5, INK, true, -1, true)
-	draw_circle(b, (width + 7) * 0.5, INK, true, -1, true)
-	draw_line(a, b, colour, width, true)
-	draw_circle(a, width * 0.5, colour, true, -1, true)
-	draw_circle(b, width * 0.5, colour, true, -1, true)
+# Split the continuous costume at the elbow or knee, overlapping at the seam.
+func _limb(stage: Transform2D, art: Texture2D, start: Vector2, joint: Vector2,
+		end: Vector2, width: float, split: float, side: int) -> void:
+	var size := art.get_size()
+	var mirror := Vector2(-side, 1)
+	var pivot := 0.67 if art == LEG else 0.50
+	var top := joint - start
+	var base := end - joint
+	draw_set_transform_matrix(stage * Transform2D(Vector2.DOWN.angle_to(base), mirror, 0, joint))
+	draw_texture_rect_region(art, Rect2(-pivot * width, -7, width, base.length() + 7),
+		Rect2(0, size.y * (split - 0.05), size.x, size.y * (1.05 - split)))
+	draw_set_transform_matrix(stage * Transform2D(Vector2.DOWN.angle_to(top), mirror, 0, start))
+	draw_texture_rect_region(art, Rect2(-pivot * width, 0, width, top.length() + 5),
+		Rect2(0, 0, size.x, size.y * (split + 0.04)))
+
+func _marks(body: RigidBody2D) -> void:
+	for mark in marks:
+		if mark.body == body:
+			_draw_mark(mark.at, mark.seed, body == parts.head)
 
 func _draw_mark(at: Vector2, seed: float, bump: bool) -> void:
 	if bump:
@@ -152,31 +192,9 @@ func _draw_mark(at: Vector2, seed: float, bump: bool) -> void:
 		draw_arc(at, 4, 3.4, 5.1, 7, SKIN, 2, true)
 	else:
 		var radius := 5.0 + seed * 7.0
+		for drop in range(6):
+			var direction := Vector2.from_angle(drop * TAU / 6 + seed)
+			draw_circle(at + direction * radius, 2 + seed * (drop % 3), SAUCE)
 		draw_circle(at, radius, SAUCE)
 		draw_circle(at + Vector2(9, -4), radius * 0.54, Color("#e68a4e"))
 		draw_circle(at + Vector2(-3, 11), radius * 0.29, SAUCE)
-
-func _draw_face() -> void:
-	var blinking := fmod(clock, 4.1) > 3.93
-	var wincing := reaction_time > 0.13
-	for x in [-23, 22]:
-		var brow_y := -6.0 if wincing else -3.0
-		var tilt := 6.0 if x < 0 else -6.0
-		draw_line(Vector2(x - 9, brow_y), Vector2(x + 9, brow_y + tilt), INK, 4, true)
-		if blinking or wincing:
-			draw_polyline(PackedVector2Array([Vector2(x - 8, 14), Vector2(x, 10), Vector2(x + 8, 15)]), INK, 3, true)
-		else:
-			draw_circle(Vector2(x, 13), 10, Color("#ffeed8"), true, -1, true)
-			draw_circle(Vector2(x + 1, 14), 5, INK, true, -1, true)
-			draw_circle(Vector2(x + 2, 12), 1.7, Color.WHITE)
-	if chew_time > 0 or burp_time > 0 or wincing:
-		var aperture := 12.0 if wincing or burp_time > 0 else 5.0 + absf(sin(chew_time * 24.0)) * 8.0
-		draw_set_transform(parts.head.position, parts.head.rotation, Vector2.ONE)
-		var mouth_shape := PackedVector2Array()
-		for point in range(24):
-			var angle := TAU * point / 24.0
-			mouth_shape.append(Vector2(cos(angle) * 15, 40 + sin(angle) * aperture))
-		draw_colored_polygon(mouth_shape, INK)
-		draw_line(Vector2(-7, 43), Vector2(7, 43), Color("#e98779"), 4, true)
-	else:
-		draw_polyline(PackedVector2Array([Vector2(-13, 37), Vector2(-6, 42), Vector2(5, 43), Vector2(12, 39)]), INK, 3, true)
