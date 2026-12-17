@@ -1,0 +1,38 @@
+# Twizzler Tantrum
+
+A portrait Godot 4.3 sandbox set in a British school canteen. Jamie Turnip is a fictional cartoon chef with a lot to say about school dinners. Play as long as you like with an unlimited supply of turkey twizzlers.
+
+| Mode | Touch or mouse |
+| --- | --- |
+| Whip | Swipe or click and drag across Jamie. Each swipe can land one hit. |
+| Throw | Flick towards Jamie or make a quick drag and release. Faster flicks hit harder. Twizzlers bounce off the floor and walls, and occasionally stick to clothing. |
+| Feed | Drag a twizzler from anywhere in the play area into Jamie's mouth. |
+
+Use **Reset** to clear both counters, stains, stuck food, and belly growth instantly. Use **Sound** to mute or unmute the original synthesized effects. The optional advertising adapter ships inactive.
+
+## Run and test
+
+Install **Godot 4.3 stable**. Open `project.godot` in the Project Manager and press **F6** with `main.tscn` open or **F5** from anywhere in the editor.
+
+```sh
+godot --headless --editor --import --quit
+godot --headless --script res://tests/smoke.gd
+```
+
+The smoke test runs mouse and touch gestures against the live physics scene and checks counters, ragdoll motion, sticking, bouncing, feeding, reset, and object limits. On the Codex Cloud Linux machine, `bash scripts/setup-cloud.sh` installs the verified 4.3 editor and Web templates under `/workspace/godot43`.
+
+## Export
+
+Install the matching 4.3 export templates using **Editor → Manage Export Templates**. The **Web** preset uses the Compatibility renderer and single-threaded templates. Serve the exported directory over HTTP or HTTPS. On a phone, use a current browser with WebGL 2 and touch support.
+
+```sh
+mkdir -p build/web
+godot --headless --export-release Web build/web/index.html
+python3 -m http.server 3000 --directory build/web
+```
+
+For a native Android build, install the Android SDK and JDK 17, configure their paths in Godot's Editor Settings, and add an Android preset in **Project → Export**. For a native iPhone build, use Godot 4.3 on macOS with Xcode, add an iOS preset, and provide your bundle identifier, signing team, and provisioning. Both native targets use the project's portrait setting and touch controls.
+
+## Deploy to GitHub Pages
+
+Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** once. A pull request runs the smoke test and builds the Web export. Pushes to `main` deploy the tested build automatically. Use **Actions → Godot Web and GitHub Pages → Run workflow** on `main` for a manual deployment. The GitHub Pages deployment job reports the published URL.
