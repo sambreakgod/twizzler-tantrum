@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Chef := preload("res://scripts/chef.gd")
 const MAIN := preload("res://main.tscn")
 var game: Node2D
 var failures := 0
@@ -87,11 +88,75 @@ func _run() -> void:
 	_check(bouncing_food.linear_velocity.x > 0.0, "projectile bounces off a wall")
 	await create_timer(4.6).timeout
 	_check(game.projectiles.is_empty(), "uncollected projectiles expire")
+	await _test_reactions()
 	_touch(Vector2(50, 171), true)
 	_touch(Vector2(50, 171), false)
 	_check(game.ui.title.visible and not game.ui.hud.visible, "menu returns to title")
 	print("Twizzler Tantrum smoke test finished with %d failures." % failures)
 	quit(1 if failures else 0)
+
+func _test_reactions() -> void:
+	game._reset()
+	var probe := RigidBody2D.new()
+	probe.gravity_scale = 0
+	probe.linear_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
+	probe.collision_layer = 0
+	probe.collision_mask = 0
+	game.add_child(probe)
+	game.chef.strike(probe, probe.position, Vector2(100, 0))
+	await _ticks(3)
+	_check(is_equal_approx(probe.linear_velocity.x, 300), "impact applies triple impulse")
+	probe.queue_free()
+	game._reset()
+	var torso: RigidBody2D = game.chef.parts.torso
+	game._hit(torso, torso.position, Vector2(300, 0))
+	_check(game.chef.dizzy > 0 and game.chef.fall_time > 0 and game.shake > 0, "powerful hit starts dizzy knockdown")
+	var tilt := 0.0
+	for i in range(50):
+		await _ticks(1)
+		tilt = maxf(tilt, absf(torso.rotation))
+	_check(tilt > 0.45, "knockdown tips Jeremy off his feet (%.2f radians)" % tilt)
+	await _ticks(115)
+	_check(absf(torso.rotation) < 0.3 and torso.position.y < 551, "Jeremy recovers to standing")
+	for i in range(4):
+		game._hit(torso, torso.position, Vector2(90, 0))
+	_check(not game.jordan.active(), "four weak hits do not trigger Jordan")
+	game._hit(torso, torso.position, Vector2(90, 0))
+	_check(game.jordan.active() and not game.jordan.approval, "five weak hits bring Jordan in")
+	_check(game.chef.mood == Chef.Mood.SAD, "damage progresses to sad")
+	await _ticks(2)
+	_check(game.chef.looking_at_jordan, "Jeremy looks at Jordan")
+	for i in range(4):
+		game._hit(torso, torso.position, Vector2(300, 0))
+	_check(game.chef.mood == Chef.Mood.CRYING, "heavy damage makes Jeremy cry")
+	for i in range(6):
+		game._hit(torso, torso.position, Vector2(300, 0))
+	await _ticks(150)
+	_check(game.chef.mood == Chef.Mood.MISERABLE and torso.position.y >= 590, "extreme damage seats Jeremy")
+	var cooldown: float = game.jordan.cooldown
+	game.jordan.tick(4.9)
+	game.jordan.tick(15)
+	_check(cooldown >= 18 and cooldown <= 32 and not game.jordan.active(), "Jordan leaves and observes a randomized cooldown")
+
+	game._reset()
+	_check(game.chef.mood == Chef.Mood.CHEERFUL and game.chef.damage == 0 and not game.jordan.active()
+		and game.jordan.cooldown == 0, "reset clears emotions, appearance and visit state")
+	game.jordan.tick(14.9)
+	_check(not game.jordan.active(), "idle visit waits fifteen seconds")
+	game.jordan.tick(0.2)
+	_check(game.jordan.active(), "idle triggers Jordan")
+	game._reset()
+	game._set_mode(0)
+	for i in range(3):
+		_mouse_button(Vector2(40, 235), true)
+		_mouse_drag(Vector2(100, 240))
+		_mouse_button(Vector2(120, 245), false)
+		await _ticks(2)
+	_check(game.jordan.active() and game.hits == 0, "three missed swipes trigger Jordan")
+	game._reset()
+	for i in range(40):
+		game.jordan.hit(300)
+	_check(game.jordan.active() and game.jordan.approval, "strong streak can earn Jordan's approval")
 
 func _ticks(count: int) -> void:
 	for frame in range(count):

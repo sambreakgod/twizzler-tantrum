@@ -8,7 +8,7 @@ var players: Array[AudioStreamPlayer] = []
 var next_player := 0
 
 func _ready() -> void:
-	for effect in ["slap", "bounce", "chew", "swallow", "burp"]:
+	for effect in ["slap", "heavy_slap", "sob", "jordan_shout", "jordan_praise", "bounce", "chew", "swallow", "burp"]:
 		clips[effect] = _make_clip(effect)
 	for index in range(5):
 		var player := AudioStreamPlayer.new()
@@ -29,7 +29,7 @@ func stop() -> void:
 		player.stop()
 
 func _make_clip(effect: String) -> AudioStreamWAV:
-	var duration: float = {"slap": 0.15, "bounce": 0.12, "chew": 0.65, "swallow": 0.23, "burp": 0.49}[effect]
+	var duration: float = {"slap": 0.18, "heavy_slap": 0.27, "sob": 0.79, "jordan_shout": 0.75, "jordan_praise": 0.62, "bounce": 0.12, "chew": 0.65, "swallow": 0.23, "burp": 0.49}[effect]
 	var pcm := PackedByteArray()
 	pcm.resize(int(duration * RATE) * 2)
 	var noise := RandomNumberGenerator.new()
@@ -41,8 +41,21 @@ func _make_clip(effect: String) -> AudioStreamWAV:
 		var sample := 0.0
 		var grit := noise.randf_range(-1, 1)
 		match effect:
-			"slap":
-				sample = (grit * 0.65 + sin(TAU * 135 * t) * 0.35) * exp(-t * 34)
+			"slap", "heavy_slap":
+				var heavy := effect == "heavy_slap"
+				phase += TAU * lerpf(185, 64 if heavy else 94, minf(1, t * 14)) / RATE
+				var crack := grit * 0.65 * exp(-t * 86)
+				var thud := sin(phase) * (0.55 if heavy else 0.33) * exp(-t * 19)
+				var ring := sin(phase * 2.5) * 0.16 * exp(-t * 26)
+				sample = crack + thud + ring
+			"jordan_shout", "jordan_praise", "sob":
+				var pleading := effect == "sob"
+				var pitch := 305.0 if pleading else 120.0
+				var beat := fmod(t, 0.19 if pleading else 0.15)
+				var shape := sin(PI * beat / (0.19 if pleading else 0.15))
+				phase += TAU * (pitch + (42 if effect == "jordan_praise" else 28) * sin(t * 16)) / RATE
+				var vowel := sin(phase) * 0.24 + sin(phase * 3) * 0.12 + sin(phase * 5) * 0.05
+				sample = (vowel + grit * 0.04) * shape
 			"bounce":
 				phase += TAU * lerpf(390, 130, t / duration) / RATE
 				sample = sin(phase) * exp(-t * 35) * 0.45
