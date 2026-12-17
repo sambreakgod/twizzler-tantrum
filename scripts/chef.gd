@@ -44,9 +44,9 @@ var looking_at_jordan := false
 
 func _ready() -> void:
 	var torso := _part("torso", REST, Vector2(123, 135), 4.5)
-	var head := _part("head", REST + Vector2(0, -108), Vector2(148, 192), 2.5)
-	# Include the tall toque while keeping the neck joint at the collar.
-	head.get_child(0).position.y = -28
+	var head := _part("head", REST + Vector2(0, -108), Vector2(166, 186), 2.5)
+	# Centre the collider on the cheeks and hair above the collar.
+	head.get_child(0).position.y = -20
 	_pin(torso, head, REST + Vector2(0, -59))
 	for side in [-1, 1]:
 		var id := "l" if side == -1 else "r"
@@ -129,7 +129,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func mouth() -> Vector2:
-	return _head_pose() * (Vector2(0, 26) if twizzler_form else Vector2(6, 23))
+	return _head_pose() * (Vector2(3, 16) if twizzler_form else Vector2(5, 25))
 
 func strike(body: RigidBody2D, contact: Vector2, impulse: Vector2) -> void:
 	var power := impulse.length()
@@ -207,7 +207,7 @@ func _expression() -> Texture2D:
 		return GASP
 	if chew_time > 0.23:
 		return CHEW
-	if looking_at_jordan:
+	if looking_at_jordan or (twizzler_form and sin(clock * 3) > 0.4):
 		return PLEADING
 	match mood:
 		Mood.MISERABLE:
@@ -253,10 +253,13 @@ func _draw() -> void:
 	draw_set_transform_matrix(stage * parts.torso.transform.scaled_local(jacket_scale))
 	draw_texture_rect(JACKET, Rect2(-73, -57, 146, 143), false)
 	_marks(parts.torso)
+	# Transfer crumbs to the jacket even when most hits land on the face.
+	for i in range(mini(8, int(damage / 2.5))):
+		var stain := Vector2(sin(i * 4.3) * 48, 3 + fmod(i * 31.0, 68))
+		_draw_mark(stain, fmod(0.37 * i, 0.65), false)
 	draw_set_transform_matrix(stage * _head_pose())
-	draw_texture_rect(_expression(), Rect2(-101, -157, 190, 234), false)
+	draw_portrait(self)
 	_marks(parts.head)
-	_draw_tufts()
 	draw_set_transform(Vector2.ZERO)
 	if heat > 0:
 		_draw_tears(mouth())
@@ -266,7 +269,7 @@ func _draw() -> void:
 func _draw_twizzler() -> void:
 	var head := _head_pose()
 	var torso: RigidBody2D = parts.torso
-	var top := head.origin + Vector2(0, -65).rotated(head.get_rotation())
+	var top := head.origin + Vector2(0, -18).rotated(head.get_rotation())
 	var bottom := torso.transform * Vector2(0, 65)
 	var axis := bottom - top
 	draw_set_transform(top, Vector2.DOWN.angle_to(axis))
@@ -282,27 +285,11 @@ func _draw_twizzler() -> void:
 		_draw_stub(ankle, boot, 11)
 		draw_arc(boot - Vector2(0, 2), 6, PI, TAU, 9, Color("#ffe39a"), 2, true)
 	draw_set_transform_matrix(head)
-	var panic := heat > 0 or reaction_time > 0
-	var blink := fmod(clock, 3.3) > 3.1
-	var gaze := 5 if looking_at_jordan else 0
-	for side in [-1, 1]:
-		var eye := Vector2(side * 19, -6)
-		draw_circle(eye, 17, INK, true, -1, true)
-		draw_circle(eye, 14, Color("#fff6dc"), true, -1, true)
-		draw_circle(eye + Vector2(gaze, 3), 3 if panic else 6, INK, true, -1, true)
-		draw_line(eye + Vector2(-13, -17 - side * 5), eye + Vector2(12, -17 + side * 5),
-			Color("#842e14"), 5, true)
-		if blink:
-			draw_line(eye - Vector2(12, 0), eye + Vector2(12, 0), INK, 4, true)
-	var trembling := sin(clock * 19) * 2.8
-	var opening := 17.0 if panic else 4.0 + absf(sin(chew_time * 24)) * 9
-	draw_set_transform_matrix(head * Transform2D(0, Vector2(1, opening / 14), 0, Vector2(0, 26 + trembling)))
-	draw_circle(Vector2.ZERO, 15, INK, true, -1, true)
-	draw_circle(Vector2(0, 6), 7, Color("#ed626d"), true, -1, true)
+	draw_portrait(self, 0.64)
 	draw_set_transform(Vector2.ZERO)
 	_draw_tears(head.origin)
 	if dizzy > 0:
-		_draw_stars(top)
+		_draw_stars(head.origin + Vector2(0, -74))
 
 func _draw_stub(base: Vector2, tip: Vector2, radius: float) -> void:
 	draw_line(base, tip, INK, radius * 1.7, true)
@@ -318,14 +305,32 @@ func _draw_tears(origin: Vector2) -> void:
 		draw_circle(drop, 6 * (1 - phase * 0.6), Color("#5cc8f6"), true, -1, true)
 		draw_circle(drop - Vector2(1, 1), 2, Color("#dbfaff"), true, -1, true)
 
-func _draw_tufts() -> void:
-	for tuft in range(mini(int(damage / 2.3), 7)):
-		var root := Vector2(67 + sin(tuft * 1.8) * 7, -70 + tuft * 9)
-		var tip := root + Vector2(13 + tuft * 1.5, -19 + sin(clock * 6 + tuft) * 4)
-		var strands := PackedVector2Array([root + Vector2(-5, 10), tip, root + Vector2(1, -10), root - Vector2(9, 3)])
-		draw_colored_polygon(strands, Color("#973308"))
-		draw_polyline(PackedVector2Array([strands[0], tip, strands[2]]), INK, 2.6, true)
-		draw_line(root, tip.lerp(root, 0.20), Color("#ff9230"), 2, true)
+# The studio, blender and snack all share the same expression and damage progression.
+func draw_portrait(canvas: CanvasItem, size := 1.0) -> void:
+	var distress := clampf(damage / 17.0, 0, 1)
+	var puff := 0.10 * fullness + 0.09 * distress
+	var width := 197 * size * (1 + puff)
+	var height := 196 * size * (1 + puff * 0.26)
+	var rect := Rect2(-width / 2, -height * 0.607, width, height)
+	var flush := Color(1, 1 - 0.19 * distress, 1 - 0.15 * distress)
+	# Flyaways grow from behind the crown so they never obscure the eyes.
+	for i in range(mini(8, int(damage / 2))):
+		var side := -1.0 if i % 2 else 1.0
+		var root := Vector2(side * width * (0.20 + i * 0.027), -height * (0.42 - i * 0.024))
+		var curl := sin(clock * 4 + i) * 4
+		var tip := root + Vector2(side * (31 + i * 1.8), -28 + curl) * size
+		var peak := root + Vector2(side * 14, -51 - i) * size
+		var base := root + Vector2(side * 15, 10) * size
+		var lock := PackedVector2Array()
+		for step in range(11):
+			var t := step / 10.0
+			lock.append(root.bezier_interpolate(peak, tip - Vector2(side * 9, 14) * size, tip, t))
+		for step in range(1, 11):
+			var t := step / 10.0
+			lock.append(tip.bezier_interpolate(tip - Vector2(side * 22, 16) * size, base, base, t))
+		canvas.draw_colored_polygon(lock, Color("#682e1c"))
+		canvas.draw_polyline(lock, Color("#371319"), 1.8 * size, true)
+	canvas.draw_texture_rect(_expression(), rect, false, flush)
 
 func _draw_stars(center: Vector2) -> void:
 	for i in range(4):
