@@ -96,7 +96,7 @@ func _draw() -> void:
 		var phase := clock * 17 if blend_time > 0 else 0.0
 		var at := JAR.get_center() + Vector2(sin(phase) * 12, cos(phase * 1.2) * 3)
 		draw_set_transform(at, sin(phase) * 0.33)
-		draw_texture_rect(jeremy._expression(), Rect2(-29, -39, 58, 71), false)
+		jeremy.draw_portrait(self, 0.30)
 		draw_set_transform(Vector2.ZERO)
 		if blend_time > 0:
 			for i in range(4):
