@@ -1,0 +1,64 @@
+name: Godot Web and GitHub Pages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: 4.3
+      EDITOR_SHA: fd52bb4ba8acc30ca5accd1c566d470ad7282f891ccc0995dfafabcf92bcf76280ce182bf9d80ebd885f3ed2165d01e1fc3f2928436b15498dfbd98656c2a45a
+      TEMPLATES_SHA: 476366caf0fd45a8f24136cf9cf1dc0bc2b96f7c82d53e5f82200b55aefd07b286d283fd6f1ce29e0de70648c5a51d3b12f96c6d4fafd4e8c4878ecda6406d6a
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.3 and non-threaded Web templates
+        shell: bash
+        run: |
+          url="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          engine="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          templates="Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          curl -fLsS --retry 3 "$url/$engine.zip" -o "$RUNNER_TEMP/$engine.zip"
+          curl -fLsS --retry 3 "$url/$templates" -o "$RUNNER_TEMP/$templates"
+          printf '%s  %s\n' "$EDITOR_SHA" "$RUNNER_TEMP/$engine.zip" "$TEMPLATES_SHA" "$RUNNER_TEMP/$templates" | sha512sum --check --strict
+          unzip -oq "$RUNNER_TEMP/$engine.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/$engine" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          template_dir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$template_dir"
+          unzip -joq "$RUNNER_TEMP/$templates" 'templates/web_nothreads_release.zip' -d "$template_dir"
+      - name: Import, test and export
+        run: |
+          godot --headless --editor --import --quit
+          godot --headless --script res://tests/smoke.gd
+          mkdir -p build/web
+          godot --headless --export-release Web build/web/index.html
+          test -s build/web/index.wasm
+          touch build/web/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: build/web
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
