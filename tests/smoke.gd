@@ -13,6 +13,11 @@ func _run() -> void:
 	await _ticks(5)
 	_check(game.chef.parts.size() == 10, "ten jointed ragdoll parts")
 
+	_check(game.ui.title.visible, "title shown on launch")
+	_touch(Vector2(270, 834), true)
+	_touch(Vector2(270, 834), false)
+	_check(game.ui.hud.visible and not game.chef.on_title, "play enters the studio")
+
 	_mouse_button(Vector2(75, 330), true)
 	_mouse_drag(Vector2(89, 391))
 	_mouse_drag(Vector2(323, 405))
@@ -40,8 +45,8 @@ func _run() -> void:
 			_check(game.stuck.size() == 1, "second impact sticks to clothing")
 		await _ticks(30)
 
-	_touch(Vector2(450, 68), true)
-	_touch(Vector2(450, 68), false)
+	_touch(Vector2(463, 31), true)
+	_touch(Vector2(463, 31), false)
 	_touch(Vector2(455, 900), true)
 	_touch(Vector2(455, 900), false)
 	_check(game.mode == 2, "touch selects Feed")
@@ -55,7 +60,7 @@ func _run() -> void:
 	_check(game.chef.eaten == 20, "one twizzler consumed per drag")
 	await create_timer(1.4).timeout
 	_check(is_equal_approx(game.chef.fullness, 1.0), "belly expansion is capped")
-	_check(game.eats_label.text.ends_with("20"), "eaten counter reflects feeding")
+	_check(game.ui.eaten.text.ends_with("20"), "eaten counter reflects feeding")
 	_check(game.bubble == "Pardon my lunch.", "fifth-meal burp dialogue")
 
 	for shot in range(30):
@@ -82,6 +87,9 @@ func _run() -> void:
 	_check(bouncing_food.linear_velocity.x > 0.0, "projectile bounces off a wall")
 	await create_timer(4.6).timeout
 	_check(game.projectiles.is_empty(), "uncollected projectiles expire")
+	_touch(Vector2(50, 171), true)
+	_touch(Vector2(50, 171), false)
+	_check(game.ui.title.visible and not game.ui.hud.visible, "menu returns to title")
 	print("Twizzler Tantrum smoke test finished with %d failures." % failures)
 	quit(1 if failures else 0)
 

@@ -3,11 +3,13 @@ extends Node2D
 const Chef = preload("res://scripts/chef.gd")
 const FoodArt = preload("res://scripts/twizzler.gd")
 const Sounds = preload("res://scripts/sounds.gd")
-const CANTEEN = preload("res://art/canteen.svg")
-const INK := Color("#203532")
-const CREAM := Color("#fff1c8")
-const MINT := Color("#bde0a7")
-const GOLD := Color("#f4b960")
+const StudioUI := preload("res://scripts/studio_ui.gd")
+const STUDIO := preload("res://art/studio.webp")
+const CARTON := preload("res://art/carton.webp")
+const INK := StudioUI.INK
+const CREAM := StudioUI.CREAM
+const GOLD := StudioUI.GOLD
+const MINT := Color("#70ffe9")
 const COURT := Rect2(0, 146, 540, 674)
 const MAX_PROJECTILES := 10
 const MAX_STUCK := 8
@@ -26,7 +28,6 @@ const FEED_QUIPS := [
 	"I can hear my waistcoat thinking.",
 	"Does gravy count as a vegetable?",
 ]
-const MODES := ["Whip", "Throw", "Feed"]
 const HELP := [
 	"Swipe across Jamie to land a slap.",
 	"Flick towards Jamie. Faster flicks hit harder.",
@@ -35,18 +36,11 @@ const HELP := [
 
 var chef: Chef
 var sounds: Sounds
-var fonts: Font
-var overlay: Node2D
-var touch_button: Button
-var touch_button_id := -1
-var touch_controls: Array[Button] = []
-var ui: CanvasLayer
-var surface: Control
-var mode_buttons: Array[Button] = []
-var sound_button: Button
-var hits_label: Label
-var eats_label: Label
-var hint: Label
+var ui := StudioUI.new()
+var overlay := Node2D.new()
+var paper := StyleBoxFlat.new()
+var shake := 0.0
+var feed_angle := 0.0
 var hits := 0
 var mode := 0
 var pointer := -2
@@ -68,13 +62,20 @@ var swallow_in := 0.0
 
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(INK)
-	fonts = ThemeDB.fallback_font
+	paper.bg_color = CREAM
+	paper.set_corner_radius_all(20)
+	paper.border_color = INK
+	paper.set_border_width_all(3)
+	add_child(ui)
+	ui.started.connect(_start)
+	ui.menu_requested.connect(_title)
+	ui.sound_toggled.connect(_toggle_sound)
+	ui.reset_requested.connect(_reset)
+	ui.mode_selected.connect(_set_mode)
 	sounds = Sounds.new()
 	add_child(sounds)
 	_make_boundaries()
-	_make_ui()
-	_reset()
-	overlay = Node2D.new()
+	_title()
 	overlay.z_index = 1
 	overlay.draw.connect(_draw_overlay)
 	add_child(overlay)
@@ -93,95 +94,26 @@ func _make_boundaries() -> void:
 		body.add_child(collider)
 		add_child(body)
 
-func _make_ui() -> void:
-	ui = CanvasLayer.new()
-	add_child(ui)
-	surface = Control.new()
-	surface.size = Vector2(540, 960)
-	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(surface)
-	_panel(Rect2(0, 0, 540, 138), INK)
-	_panel(Rect2(0, 138, 540, 5), GOLD)
-	_panel(Rect2(0, 813, 540, 147), INK)
-	_panel(Rect2(0, 809, 540, 4), GOLD)
-	_label("THE SCHOOL CANTEEN", Rect2(24, 13, 320, 25), 15, MINT)
-	_label("Twizzler Tantrum", Rect2(22, 35, 485, 57), 41, CREAM)
-	eats_label = _label("", Rect2(24, 96, 252, 25), 17, CREAM)
-	hits_label = _label("", Rect2(222, 96, 145, 25), 17, CREAM)
-	sound_button = _button("Sound on", Rect2(399, 88, 117, 41), INK.lightened(0.12), CREAM)
-	sound_button.pressed.connect(_toggle_sound)
-	var reset := _button("Reset", Rect2(418, 15, 98, 37), GOLD, INK)
-	reset.pressed.connect(_reset)
-	hint = _label("", Rect2(18, 824, 504, 30), 16, CREAM)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for index in range(MODES.size()):
-		var control := _button(MODES[index], Rect2(19 + index * 170, 866, 162, 66), MINT, INK)
-		control.toggle_mode = true
-		control.pressed.connect(_set_mode.bind(index))
-		mode_buttons.append(control)
+func _title() -> void:
+	ui.show_title(true)
 	_set_mode(0)
+	_reset()
 
-func _panel(rect: Rect2, colour: Color) -> void:
-	var panel := ColorRect.new()
-	panel.position = rect.position
-	panel.size = rect.size
-	panel.color = colour
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	surface.add_child(panel)
-
-func _label(value: String, rect: Rect2, font_size: int, colour: Color) -> Label:
-	var label := Label.new()
-	label.text = value
-	label.position = rect.position
-	label.size = rect.size
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_override("font", fonts)
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", colour)
-	surface.add_child(label)
-	return label
-
-func _button(value: String, rect: Rect2, fill: Color, colour: Color) -> Button:
-	var button := Button.new()
-	button.text = value
-	button.position = rect.position
-	button.size = rect.size
-	button.add_theme_font_override("font", fonts)
-	button.add_theme_font_size_override("font_size", 22 if rect.size.y > 50 else 15)
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(state, colour)
-	button.add_theme_stylebox_override("normal", _style(fill))
-	button.add_theme_stylebox_override("hover", _style(fill.lightened(0.16)))
-	button.add_theme_stylebox_override("pressed", _style(GOLD))
-	var focus := _style(Color.TRANSPARENT)
-	focus.set_border_width_all(3)
-	focus.border_color = CREAM
-	button.add_theme_stylebox_override("focus", focus)
-	surface.add_child(button)
-	touch_controls.append(button)
-	return button
-
-func _style(fill: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.set_corner_radius_all(12)
-	style.shadow_color = Color("#102320")
-	style.shadow_size = 3 if fill.a > 0 else 0
-	style.shadow_offset = Vector2(0, 3)
-	return style
+func _start() -> void:
+	ui.show_title(false)
+	chef.on_title = false
+	queue_redraw()
 
 func _set_mode(index: int) -> void:
 	mode = index
 	_cancel()
-	for other in range(mode_buttons.size()):
-		mode_buttons[other].set_pressed_no_signal(other == mode)
-	hint.text = HELP[mode]
+	ui.select_mode(index, HELP[index])
 
 func _toggle_sound() -> void:
 	sounds.enabled = not sounds.enabled
 	if not sounds.enabled:
 		sounds.stop()
-	sound_button.text = "Sound on" if sounds.enabled else "Sound off"
+	ui.update_sound(sounds.enabled)
 
 func _reset() -> void:
 	_cancel()
@@ -193,6 +125,10 @@ func _reset() -> void:
 		remove_child(chef)
 		chef.queue_free()
 	chef = Chef.new()
+	chef.on_title = ui.title.visible
+	shake = 0
+	get_viewport().canvas_transform = Transform2D.IDENTITY
+	queue_redraw()
 	add_child(chef)
 	stuck.clear()
 	sparks.clear()
@@ -205,24 +141,13 @@ func _reset() -> void:
 	_update_counts()
 
 func _update_counts() -> void:
-	hits_label.text = "HITS  %02d" % hits
-	eats_label.text = "TWIZZLERS EATEN  %02d" % chef.eaten
+	ui.hits.text = "%02d" % hits
+	ui.eaten.text = "%02d" % chef.eaten
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.index == touch_button_id and not event.pressed:
-			var selected := touch_button
-			touch_button = null
-			touch_button_id = -1
-			if not event.canceled and selected.get_rect().has_point(event.position):
-				selected.pressed.emit()
+		if ui.handle_touch(event):
 			return
-		if event.pressed and touch_button_id == -1:
-			for button in touch_controls:
-				if button.get_rect().has_point(event.position):
-					touch_button = button
-					touch_button_id = event.index
-					return
 		if event.canceled and event.index == pointer:
 			_cancel()
 		elif event.pressed:
@@ -242,11 +167,10 @@ func _input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_cancel()
-		touch_button = null
-		touch_button_id = -1
+		ui.cancel_touch()
 
 func _begin(id: int, at: Vector2) -> void:
-	if pointer != -2 or not COURT.has_point(at):
+	if ui.title.visible or pointer != -2 or not COURT.has_point(at) or ui.over_button(at):
 		return
 	pointer = id
 	swipe_start = at
@@ -377,6 +301,7 @@ func _hit(body: RigidBody2D, at: Vector2, impulse: Vector2) -> void:
 	chef.strike(body, at, impulse)
 	_update_counts()
 	sounds.play("slap")
+	shake = clampf(impulse.length() / 65, 2, 6)
 	if sparks.size() >= 12:
 		sparks.pop_front()
 	sparks.append({"at": at, "life": 0.33, "impact": true})
@@ -388,6 +313,7 @@ func _feed() -> void:
 	chef.feed()
 	_update_counts()
 	mouth_ping = 0.28
+	feed_angle = swing_angle
 	swallow_in = 0.65
 	sounds.play("chew")
 	if chef.eaten == 1 or chef.eaten % 4 == 0:
@@ -418,35 +344,54 @@ func _process(delta: float) -> void:
 		sparks[index].life -= delta
 		if sparks[index].life <= 0:
 			sparks.remove_at(index)
+	chef.anticipating = mode == 2 and held_food
+	if shake > 0:
+		shake = maxf(0, shake - delta * 36)
+		var offset := Vector2(sin(shake * 3.2), cos(shake * 4.0)) * shake
+		get_viewport().canvas_transform = Transform2D(0, offset)
 	overlay.queue_redraw()
 
 func _draw() -> void:
-	draw_texture(CANTEEN, Vector2.ZERO)
-	draw_string(fonts, Vector2(135, 346), "HOT  SCHOOL  DINNERS", HORIZONTAL_ALIGNMENT_LEFT, -1, 23, INK)
-	draw_string(fonts, Vector2(50, 180), "GIVE PEAS", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, INK)
-	draw_string(fonts, Vector2(53, 271), "A CHANCE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, INK)
-	draw_string(fonts, Vector2(425, 181), "EAT YOUR", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, INK)
-	draw_string(fonts, Vector2(424, 268), "GREENS!", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
-	draw_string(fonts, Vector2(400, 721), "TURKEY", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, INK)
-	draw_string(fonts, Vector2(395, 742), "TWIZZLERS", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
-	draw_set_transform(Vector2(268, 680), 0.0, Vector2(2.8, 0.42))
-	draw_circle(Vector2.ZERO, 34, Color("#31574f"), true, -1, true)
+	draw_texture_rect(STUDIO, Rect2(-7, -8, 554, 976), false)
+	draw_rect(Rect2(-7, -8, 554, 976), Color(0.10, 0.02, 0.18, 0.26 if ui.title.visible else 0.14))
+	var feet := Vector2(270, 766) if ui.title.visible else Vector2(270, 682)
+	draw_set_transform(feet, 0, Vector2(1, 0.18))
+	for radius in [126, 108, 92, 77]:
+		draw_circle(Vector2.ZERO, radius, Color(0.16, 0.03, 0.12, 0.20), true, -1, true)
 	draw_set_transform(Vector2.ZERO)
+	if not ui.title.visible:
+		draw_texture_rect(CARTON, Rect2(406, 614, 114, 146), false)
 
 func _draw_overlay() -> void:
+	if ui.title.visible:
+		var t := chef.clock
+		for i in range(10):
+			var point := Vector2(80 + i * 43, 263 + fmod(i * 137.0, 380))
+			var glint := maxf(0, sin(t * 3 + i * 2.4)) ** 4 * 10
+			if glint > 1:
+				overlay.draw_line(point - Vector2.UP * glint, point + Vector2.UP * glint, CREAM, 2, true)
+				overlay.draw_line(point - Vector2.RIGHT * glint, point + Vector2.RIGHT * glint, CREAM, 2, true)
+		FoodArt.draw_food(overlay, Vector2(78, 337 + 10 * sin(t * 2)), t * 0.65, 1.44)
+		FoodArt.draw_food(overlay, Vector2(458, 461 + 12 * cos(t * 2)), -t * 0.75, 1.36)
+		overlay.draw_texture_rect(CARTON, Rect2(358, 596, 156, 196), false)
+		return
 	for projectile in projectiles:
 		FoodArt.draw_food(overlay, projectile.position, projectile.rotation, 0.83)
 	for food in stuck:
 		var body: RigidBody2D = food.body
-		FoodArt.draw_food(overlay, body.to_global(food.at), body.rotation + food.angle, 0.65)
+		var sag := 0.12 * sin(food.life * 6)
+		FoodArt.draw_food(overlay, body.to_global(food.at), body.rotation + food.angle + sag, 0.65 * minf(food.life * 4, 1))
 	for spark in sparks:
 		var at: Vector2 = spark.at
 		var age: float = (0.33 if spark.impact else 0.6) - spark.life
 		if spark.impact:
-			for step in range(7):
-				var ray := Vector2.from_angle(step * TAU / 7.0)
-				var start := at + ray * (16 + age * 74)
-				overlay.draw_line(start, start + ray * (16 - age * 30), GOLD, 4, true)
+			var size := 110 * sin(PI * pow(maxf(age, 0) / 0.33, 0.65))
+			overlay.draw_texture_rect(StudioUI.BURST, Rect2(at - Vector2.ONE * size / 2, Vector2.ONE * size), false)
+			for step in range(11):
+				var ray := Vector2.from_angle(step * TAU / 11)
+				var crumb := at + ray * (16 + age * (180 + step % 3 * 65))
+				crumb.y += age * age * 330
+				overlay.draw_circle(crumb, spark.life * 16, GOLD if step % 2 else CREAM, true, -1, true)
 		else:
 			for step in range(4):
 				var center := at + Vector2(12 + step * 9, -12 - age * 66 - step * 5)
@@ -461,23 +406,27 @@ func _draw_overlay() -> void:
 			overlay.draw_line(tail, tip, Color(1, 0.88, 0.59, 0.66), 7, true)
 		FoodArt.draw_food(overlay, finger, swing_angle, 1.03)
 	if mouth_ping > 0:
-		overlay.draw_arc(chef.mouth(), 30 * (1.15 - mouth_ping), 0, TAU, 36, MINT, 4, true)
+		var remaining := mouth_ping / 0.28
+		FoodArt.draw_food(overlay, chef.mouth(), feed_angle + remaining * 0.7, remaining)
+		for step in range(8):
+			var ray := Vector2.from_angle(step * TAU / 8)
+			overlay.draw_circle(chef.mouth() + ray * (57 - 40 * remaining), remaining * 4, GOLD)
 	if bubble_life > 0:
 		_draw_bubble()
 
 func _draw_bubble() -> void:
-	var width := minf(fonts.get_string_size(bubble, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 40, 490.0)
+	var width := minf(StudioUI.FONT.get_string_size(bubble, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 40, 490.0)
 	var head: Vector2 = chef.parts.head.position
-	var center := Vector2(clampf(head.x, width * 0.5 + 17, 523 - width * 0.5), clampf(head.y - 105, 190, 340))
+	var center := Vector2(clampf(head.x, width * 0.5 + 17, 523 - width * 0.5), clampf(head.y - 194, 174, 340))
+	var pop := smoothstep(0, 0.14, minf(bubble_life, 2.5 - bubble_life))
+	overlay.draw_set_transform(center * (1 - pop), 0, Vector2.ONE * pop)
 	var rect := Rect2(center - Vector2(width * 0.5, 23), Vector2(width, 46))
-	var paper := _style(CREAM)
-	paper.border_color = INK
-	paper.set_border_width_all(3)
 	overlay.draw_style_box(paper, rect)
 	var tail_x := clampf(head.x, rect.position.x + 14, rect.end.x - 15)
 	var tail := PackedVector2Array([Vector2(tail_x - 9, rect.end.y - 3),
 		Vector2(tail_x + 3, rect.end.y + 14), Vector2(tail_x + 12, rect.end.y - 3)])
 	overlay.draw_colored_polygon(tail, CREAM)
 	overlay.draw_polyline(tail, INK, 3, true)
-	overlay.draw_string(fonts, rect.position + Vector2(0, 29), bubble,
+	overlay.draw_string(StudioUI.FONT, rect.position + Vector2(0, 29), bubble,
 		HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 18, INK)
+	overlay.draw_set_transform(Vector2.ZERO)
