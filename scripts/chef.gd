@@ -6,6 +6,7 @@ const IRRITATED := preload("res://art/irritated.webp")
 const SAD := preload("res://art/sad.webp")
 const CRYING := preload("res://art/crying.webp")
 const PLEADING := preload("res://art/pleading.webp")
+const FOOD := preload("res://art/twizzler.webp")
 const SMILE := preload("res://art/smile.webp")
 const BLINK := preload("res://art/blink.webp")
 const WINCE := preload("res://art/wince.webp")
@@ -30,6 +31,10 @@ var chew_time := 0.0
 var burp_time := 0.0
 var clock := 0.0
 var fullness := 0.0
+var grabbed := false
+var grab_target := Vector2.ZERO
+var twizzler_form := false
+var heat := 0.0
 var mood := Mood.CHEERFUL
 var damage := 0.0
 var dizzy := 0.0
@@ -92,7 +97,7 @@ func _physics_process(delta: float) -> void:
 	for id in parts:
 		var body: RigidBody2D = parts[id]
 		var rest: Transform2D = pose[id]
-		if mood == Mood.MISERABLE:
+		if mood == Mood.MISERABLE and not twizzler_form:
 			rest.origin.y += 104
 			if id.ends_with("thigh") or id.ends_with("shin"):
 				var side := -1.0 if id.begins_with("l") else 1.0
@@ -100,14 +105,22 @@ func _physics_process(delta: float) -> void:
 				rest.origin += Vector2(side * (59 if foot else 29), -84 if foot else -43)
 				rest = Transform2D(-side * (1.03 if foot else 0.94), rest.origin)
 		rest = tumble * Transform2D(0, -REST) * rest
+		if twizzler_form:
+			rest.origin += Vector2(sin(clock * 4 - rest.origin.y * 0.04) * 21,
+				48 - absf(sin(clock * 3)) * 18)
+		if heat > 0:
+			rest.origin.y -= absf(sin(clock * 18)) * 28
+		if grabbed:
+			rest.origin = pose[id].origin + grab_target - REST
 		var spring := 16.0 if id == "torso" else 8.0
-		var force := (rest.origin - body.position) * spring - body.linear_velocity * 2.2
+		var force := (rest.origin - body.position) * (44.0 if grabbed else spring) - body.linear_velocity * 2.2
 		body.apply_central_force(force.limit_length(4500.0) * body.mass)
 		var angle := angle_difference(body.rotation, rest.get_rotation())
 		body.apply_torque(clampf(angle * 19000.0, -44000.0, 44000.0))
 
 func _process(delta: float) -> void:
 	clock += delta
+	heat = maxf(0, heat - delta)
 	dizzy = maxf(0, dizzy - delta)
 	reaction_time = maxf(reaction_time - delta, 0.0)
 	chew_time = maxf(chew_time - delta, 0.0)
@@ -116,7 +129,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func mouth() -> Vector2:
-	return _head_pose() * Vector2(6, 23)
+	return _head_pose() * (Vector2(0, 26) if twizzler_form else Vector2(6, 23))
 
 func strike(body: RigidBody2D, contact: Vector2, impulse: Vector2) -> void:
 	var power := impulse.length()
@@ -150,6 +163,24 @@ func feed() -> void:
 	chew_time = 0.92
 	parts.head.apply_central_impulse(Vector2(0, -22))
 
+func react_to_heat() -> void:
+	heat = 1.6
+	parts.torso.apply_central_impulse(Vector2(0, -235))
+
+func become_twizzler() -> void:
+	twizzler_form = true
+	damage = maxf(damage, 5)
+	mood = Mood.SAD
+	var head: RigidBody2D = parts.head
+	var head_shape := head.get_child(0) as CollisionShape2D
+	head_shape.shape = CapsuleShape2D.new()
+	head_shape.shape.radius = 39
+	head_shape.shape.height = 117
+	head_shape.position.y = -14
+	for id in parts:
+		if id != "head" and id != "torso":
+			parts[id].collision_layer = 0
+
 func _head_pose() -> Transform2D:
 	var head: RigidBody2D = parts.head
 	var breath := sin(clock * 2.6)
@@ -168,6 +199,8 @@ func _head_pose() -> Transform2D:
 	return Transform2D(head.rotation + nod, Vector2(1 - stretch, 1 + stretch), 0, origin)
 
 func _expression() -> Texture2D:
+	if heat > 0:
+		return GASP if sin(clock * 19) > -0.45 else CRYING
 	if reaction_time > 0.31:
 		return WINCE
 	if reaction_time > 0.06 or burp_time > 0 or anticipating or chew_time > 0.78:
@@ -190,6 +223,9 @@ func _expression() -> Texture2D:
 	return SMILE
 
 func _draw() -> void:
+	if twizzler_form:
+		_draw_twizzler()
+		return
 	var stage := Transform2D.IDENTITY
 	if on_title:
 		stage = Transform2D(0, Vector2.ONE * 1.33, 0, Vector2(270, 539) - REST * 1.33)
@@ -222,8 +258,65 @@ func _draw() -> void:
 	_marks(parts.head)
 	_draw_tufts()
 	draw_set_transform(Vector2.ZERO)
+	if heat > 0:
+		_draw_tears(mouth())
 	if dizzy > 0:
 		_draw_stars(parts.head.position + Vector2(0, -132))
+
+func _draw_twizzler() -> void:
+	var head := _head_pose()
+	var torso: RigidBody2D = parts.torso
+	var top := head.origin + Vector2(0, -65).rotated(head.get_rotation())
+	var bottom := torso.transform * Vector2(0, 65)
+	var axis := bottom - top
+	draw_set_transform(top, Vector2.DOWN.angle_to(axis))
+	draw_texture_rect(FOOD, Rect2(-53 - fullness * 12, 0, 106 + fullness * 24, axis.length()), false)
+	draw_set_transform(Vector2.ZERO)
+	for side in [-1, 1]:
+		var arm := top.lerp(bottom, 0.63) + Vector2(25 * side, 0)
+		var flail := sin(clock * (16 if reaction_time > 0 else 6) + side)
+		var fist := arm + Vector2(31 * side, 11 + flail * 14)
+		_draw_stub(arm, fist, 10)
+		var ankle := bottom + Vector2(16 * side, -20)
+		var boot := ankle + Vector2(12 * side, 31 + absf(flail) * 6)
+		_draw_stub(ankle, boot, 11)
+		draw_arc(boot - Vector2(0, 2), 6, PI, TAU, 9, Color("#ffe39a"), 2, true)
+	draw_set_transform_matrix(head)
+	var panic := heat > 0 or reaction_time > 0
+	var blink := fmod(clock, 3.3) > 3.1
+	var gaze := 5 if looking_at_jordan else 0
+	for side in [-1, 1]:
+		var eye := Vector2(side * 19, -6)
+		draw_circle(eye, 17, INK, true, -1, true)
+		draw_circle(eye, 14, Color("#fff6dc"), true, -1, true)
+		draw_circle(eye + Vector2(gaze, 3), 3 if panic else 6, INK, true, -1, true)
+		draw_line(eye + Vector2(-13, -17 - side * 5), eye + Vector2(12, -17 + side * 5),
+			Color("#842e14"), 5, true)
+		if blink:
+			draw_line(eye - Vector2(12, 0), eye + Vector2(12, 0), INK, 4, true)
+	var trembling := sin(clock * 19) * 2.8
+	var opening := 17.0 if panic else 4.0 + absf(sin(chew_time * 24)) * 9
+	draw_set_transform_matrix(head * Transform2D(0, Vector2(1, opening / 14), 0, Vector2(0, 26 + trembling)))
+	draw_circle(Vector2.ZERO, 15, INK, true, -1, true)
+	draw_circle(Vector2(0, 6), 7, Color("#ed626d"), true, -1, true)
+	draw_set_transform(Vector2.ZERO)
+	_draw_tears(head.origin)
+	if dizzy > 0:
+		_draw_stars(top)
+
+func _draw_stub(base: Vector2, tip: Vector2, radius: float) -> void:
+	draw_line(base, tip, INK, radius * 1.7, true)
+	draw_line(base, tip, Color("#d77927"), radius * 1.15, true)
+	draw_circle(tip, radius, INK, true, -1, true)
+	draw_circle(tip, radius - 3, Color("#ffc14e"), true, -1, true)
+
+func _draw_tears(origin: Vector2) -> void:
+	for i in range(6):
+		var phase := fmod(clock * 2.2 + i * 0.27, 1)
+		var side := 1 if i % 2 == 0 else -1
+		var drop := origin + Vector2(side * (33 + phase * 30), 9 + phase * phase * 39)
+		draw_circle(drop, 6 * (1 - phase * 0.6), Color("#5cc8f6"), true, -1, true)
+		draw_circle(drop - Vector2(1, 1), 2, Color("#dbfaff"), true, -1, true)
 
 func _draw_tufts() -> void:
 	for tuft in range(mini(int(damage / 2.3), 7)):

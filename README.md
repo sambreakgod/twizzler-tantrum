@@ -12,7 +12,9 @@ A portrait Godot 4.3 sandbox set in a British TV studio kitchen. Jeremy Olivehai
 
 Jordan Ramside drops by after 15 seconds of inactivity, a streak of weak hits or misses, and sometimes after a streak of powerful hits.
 
-Use **Reset** to clear both counters, stains, stuck food, and belly growth instantly. Use **Sound** to mute or unmute the original synthesized effects. The optional advertising adapter ships inactive.
+Drag a twizzler onto the microwave and select **Cook** to fire a hot volley. It holds up to three twizzlers. Select **Grab Jeremy**, drag him into the blender jar, then select **Blend**. His twizzler form works with Whip, Throw and Feed.
+
+Use **Reset** to clear both counters, stains, stuck food, belly growth, and both appliances instantly. Use **Sound** to mute or unmute the original synthesized effects. The optional advertising adapter ships inactive.
 
 ## Run and test
 
