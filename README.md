@@ -36,3 +36,5 @@ For a native Android build, install the Android SDK and JDK 17, configure their 
 ## Deploy to GitHub Pages
 
 Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** once. A pull request runs the smoke test and builds the Web export. Pushes to `main` deploy the tested build automatically. Use **Actions → Godot Web and GitHub Pages → Run workflow** on `main` for a manual deployment. The GitHub Pages deployment job reports the published URL.
+
+After deployment, open https://sambreakgod.github.io/twizzler-tantrum/ in a WebGL 2 browser. Tap or click the game to enable browser audio. The game fits its portrait play area inside the available screen and keeps swipes on the canvas. The loading screen shows Jamie and the download progress while Godot starts.
