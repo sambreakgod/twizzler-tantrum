@@ -318,12 +318,18 @@ func draw_portrait(canvas: CanvasItem, size := 1.0) -> void:
 		var side := -1.0 if i % 2 else 1.0
 		var root := Vector2(side * width * (0.20 + i * 0.027), -height * (0.42 - i * 0.024))
 		var curl := sin(clock * 4 + i) * 4
-		var tip := root + Vector2(side * (34 + i * 2), -42 + curl) * size
-		var lock := PackedVector2Array([root, root + Vector2(side * 7, -29) * size,
-			tip, root + Vector2(side * 25, -13) * size, root + Vector2(0, 15) * size])
-		canvas.draw_colored_polygon(lock, Color("#612e21"))
-		canvas.draw_polyline(lock, Color("#33131c"), 2.5 * size, true)
-		canvas.draw_line(root, tip.lerp(root, 0.27), Color("#aa5934"), 3 * size, true)
+		var tip := root + Vector2(side * (31 + i * 1.8), -28 + curl) * size
+		var peak := root + Vector2(side * 14, -51 - i) * size
+		var base := root + Vector2(side * 15, 10) * size
+		var lock := PackedVector2Array()
+		for step in range(11):
+			var t := step / 10.0
+			lock.append(root.bezier_interpolate(peak, tip - Vector2(side * 9, 14) * size, tip, t))
+		for step in range(1, 11):
+			var t := step / 10.0
+			lock.append(tip.bezier_interpolate(tip - Vector2(side * 22, 16) * size, base, base, t))
+		canvas.draw_colored_polygon(lock, Color("#682e1c"))
+		canvas.draw_polyline(lock, Color("#371319"), 1.8 * size, true)
 	canvas.draw_texture_rect(_expression(), rect, false, flush)
 
 func _draw_stars(center: Vector2) -> void:
