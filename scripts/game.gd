@@ -3,6 +3,7 @@ extends Node2D
 const Chef = preload("res://scripts/chef.gd")
 const FoodArt = preload("res://scripts/twizzler.gd")
 const Sounds = preload("res://scripts/sounds.gd")
+const Jordan := preload("res://scripts/jordan.gd")
 const StudioUI := preload("res://scripts/studio_ui.gd")
 const STUDIO := preload("res://art/studio.webp")
 const CARTON := preload("res://art/carton.webp")
@@ -22,6 +23,13 @@ const QUIPS := [
 	"That's a Category Five lunch.",
 	"Someone get the dinner bell!",
 ]
+const UPSET_QUIPS := [
+	"I only wanted healthier school dinners!",
+	"I miss cooking vegetables.",
+	"This is the worst cooking show ever.",
+	"Can somebody get me a salad?",
+	"I want to go home.",
+]
 const FEED_QUIPS := [
 	"Not another one!",
 	"I've made a terrible mistake.",
@@ -29,12 +37,14 @@ const FEED_QUIPS := [
 	"Does gravy count as a vegetable?",
 ]
 const HELP := [
-	"Swipe across Jamie to land a slap.",
-	"Flick towards Jamie. Faster flicks hit harder.",
-	"Drag a twizzler into Jamie’s mouth.",
+	"Swipe across Jeremy to land a slap.",
+	"Flick towards Jeremy. Faster flicks hit harder.",
+	"Drag a twizzler into Jeremy’s mouth.",
 ]
 
 var chef: Chef
+var jordan := Jordan.new()
+var released_swing := false
 var sounds: Sounds
 var ui := StudioUI.new()
 var overlay := Node2D.new()
@@ -75,6 +85,10 @@ func _ready() -> void:
 	sounds = Sounds.new()
 	add_child(sounds)
 	_make_boundaries()
+	jordan.z_index = 2
+	add_child(jordan)
+	jordan.speaking.connect(func(approval: bool) -> void:
+		sounds.play("jordan_praise" if approval else "jordan_shout"))
 	_title()
 	overlay.z_index = 1
 	overlay.draw.connect(_draw_overlay)
@@ -117,6 +131,7 @@ func _toggle_sound() -> void:
 
 func _reset() -> void:
 	_cancel()
+	jordan.reset()
 	for projectile in projectiles:
 		remove_child(projectile)
 		projectile.queue_free()
@@ -145,6 +160,8 @@ func _update_counts() -> void:
 	ui.eaten.text = "%02d" % chef.eaten
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		jordan.interact()
 	if event is InputEventScreenTouch:
 		if ui.handle_touch(event):
 			return
@@ -182,6 +199,7 @@ func _begin(id: int, at: Vector2) -> void:
 	swing_angle = 0.0
 
 func _drag(at: Vector2) -> void:
+	jordan.interact()
 	var bounds := COURT.grow(-2)
 	at = at.clamp(bounds.position, bounds.end)
 	var motion := at - finger
@@ -209,10 +227,12 @@ func _release(at: Vector2) -> void:
 		if end_direction.length() >= 6.0 and end_direction.normalized().dot(direction) > 0.5:
 			direction = direction.lerp(end_direction.normalized(), 0.35).normalized()
 		_launch(swipe_start + direction * 15, direction * speed)
+	released_swing = mode == 0 and not swing_segments.is_empty()
 	pointer = -2
 	held_food = false
 
 func _cancel() -> void:
+	released_swing = false
 	pointer = -2
 	held_food = false
 	gesture_hit = false
@@ -233,11 +253,16 @@ func _physics_process(delta: float) -> void:
 				var power := clampf(motion.length() / maxf(delta, minf(segment.age, 0.14)), 90.0, 430.0)
 				_hit(result.collider, result.position, direction * power)
 				break
+	if released_swing and not gesture_hit:
+		jordan.miss()
+	released_swing = false
 	swing_segments.clear()
 	for projectile in projectiles.keys():
 		var data: Dictionary = projectiles[projectile]
 		data.life -= delta
 		if data.life <= 0 or not Rect2(-55, 93, 650, 764).has_point(projectile.position):
+			if not data.scored:
+				jordan.miss()
 			_discard(projectile)
 	for index in range(stuck.size() - 1, -1, -1):
 		stuck[index].life -= delta
@@ -298,15 +323,21 @@ func _discard(projectile: RigidBody2D) -> void:
 
 func _hit(body: RigidBody2D, at: Vector2, impulse: Vector2) -> void:
 	hits += 1
+	var force := impulse.length()
+	var prior_mood := chef.mood
 	chef.strike(body, at, impulse)
+	jordan.hit(force)
 	_update_counts()
-	sounds.play("slap")
-	shake = clampf(impulse.length() / 65, 2, 6)
+	sounds.play("heavy_slap" if force >= 270 else "slap")
+	if force >= 270:
+		shake = clampf(force / 75, 3, 6)
+	if chef.mood >= Chef.Mood.CRYING and prior_mood != chef.mood:
+		sounds.play("sob")
 	if sparks.size() >= 12:
 		sparks.pop_front()
 	sparks.append({"at": at, "life": 0.33, "impact": true})
-	if hits == 1 or hits % 3 == 0:
-		_say(QUIPS.pick_random())
+	if prior_mood != chef.mood or hits == 1 or (hits % 3 == 0 and bubble_life < 1):
+		_say(UPSET_QUIPS.pick_random() if chef.mood >= Chef.Mood.SAD else QUIPS.pick_random())
 
 func _feed() -> void:
 	held_food = false
@@ -326,6 +357,11 @@ func _say(line: String) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(chef):
 		return
+	if not ui.title.visible:
+		if pointer != -2:
+			jordan.interact()
+		jordan.tick(delta)
+	chef.looking_at_jordan = jordan.active()
 	bubble_life = maxf(0.0, bubble_life - delta)
 	mouth_ping = maxf(0.0, mouth_ping - delta)
 	if swallow_in > 0.0:
@@ -375,6 +411,10 @@ func _draw_overlay() -> void:
 		FoodArt.draw_food(overlay, Vector2(458, 461 + 12 * cos(t * 2)), -t * 0.75, 1.36)
 		overlay.draw_texture_rect(CARTON, Rect2(358, 596, 156, 196), false)
 		return
+	if chef.mood == Chef.Mood.MISERABLE:
+		for i in range(9):
+			var pile := Vector2(130 + i * 35, 735 + sin(i * 7) * 25)
+			FoodArt.draw_food(overlay, pile, i * 1.76, 0.62)
 	for projectile in projectiles:
 		FoodArt.draw_food(overlay, projectile.position, projectile.rotation, 0.83)
 	for food in stuck:
@@ -411,7 +451,7 @@ func _draw_overlay() -> void:
 		for step in range(8):
 			var ray := Vector2.from_angle(step * TAU / 8)
 			overlay.draw_circle(chef.mouth() + ray * (57 - 40 * remaining), remaining * 4, GOLD)
-	if bubble_life > 0:
+	if bubble_life > 0 and not jordan.active():
 		_draw_bubble()
 
 func _draw_bubble() -> void:

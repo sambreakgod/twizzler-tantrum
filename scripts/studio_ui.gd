@@ -43,6 +43,7 @@ func _ready() -> void:
 	play.pressed.connect(started.emit)
 	_sound_control(title, Vector2(448, 810))
 	_picture(hud, LOGO, Rect2(158, 12, 223, 114))
+	_text(hud, "JEREMY OLIVEHAIR", Rect2(148, 125, 244, 21), 16, GOLD)
 	hits = _counter(BURST, "HITS", 15)
 	eaten = _counter(ICONS[2], "EATEN", 81)
 	var reset := _button(hud, Rect2(443, 9, 73, 57), "Reset", RED)

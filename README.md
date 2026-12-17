@@ -1,14 +1,16 @@
 # Twizzler Tantrum
 
-A portrait Godot 4.3 sandbox set in a British TV studio kitchen. Jamie Turnip is a fictional cartoon chef with a lot to say about school dinners. Play as long as you like with an unlimited supply of turkey twizzlers. Select **Play** to start. **Menu** returns to the title and clears the current session.
+A portrait Godot 4.3 sandbox set in a British TV studio kitchen. Jeremy Olivehair is a fictional cartoon chef with a lot to say about school dinners. Play as long as you like with an unlimited supply of turkey twizzlers. Select **Play** to start. **Menu** returns to the title and clears the current session.
 
-<img src="docs/title.webp" width="30%" alt="Twizzler Tantrum title screen"> <img src="docs/studio.webp" width="30%" alt="Jamie in the studio kitchen"> <img src="docs/feed.webp" width="30%" alt="Jamie reacting in Feed mode">
+<img src="docs/title.webp" width="30%" alt="Twizzler Tantrum title screen"> <img src="docs/studio.webp" width="30%" alt="Jeremy in the studio kitchen"> <img src="docs/feed.webp" width="30%" alt="Jeremy reacting in Feed mode">
 
 | Mode | Touch or mouse |
 | --- | --- |
-| Whip | Swipe or click and drag across Jamie. Each swipe can land one hit. |
-| Throw | Flick towards Jamie or make a quick drag and release. Faster flicks hit harder. Twizzlers bounce off the floor and walls, and occasionally stick to clothing. |
-| Feed | Drag a twizzler from anywhere in the play area into Jamie's mouth. |
+| Whip | Swipe or click and drag across Jeremy. Each swipe can land one hit. |
+| Throw | Flick towards Jeremy or make a quick drag and release. Faster flicks hit harder. Twizzlers bounce off the floor and walls, and occasionally stick to clothing. |
+| Feed | Drag a twizzler from anywhere in the play area into Jeremy's mouth. |
+
+Jordan Ramside drops by after 15 seconds of inactivity, a streak of weak hits or misses, and sometimes after a streak of powerful hits.
 
 Use **Reset** to clear both counters, stains, stuck food, and belly growth instantly. Use **Sound** to mute or unmute the original synthesized effects. The optional advertising adapter ships inactive.
 
