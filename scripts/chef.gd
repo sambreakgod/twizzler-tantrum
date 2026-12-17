@@ -285,6 +285,14 @@ func _draw_twizzler() -> void:
 		_draw_stub(ankle, boot, 11)
 		draw_arc(boot - Vector2(0, 2), 6, PI, TAU, 9, Color("#ffe39a"), 2, true)
 	draw_set_transform_matrix(head)
+	# A crooked scrap of the shirt collar survives the blender.
+	var collar := PackedVector2Array([Vector2(-24, 37), Vector2(-7, 42), Vector2(4, 49),
+		Vector2(23, 40), Vector2(21, 58), Vector2(3, 61), Vector2(-19, 55)])
+	draw_colored_polygon(collar, Color("#33456b"))
+	var collar_outline := collar.duplicate()
+	collar_outline.append(collar[0])
+	draw_polyline(collar_outline, INK, 3, true)
+	draw_line(Vector2(-18, 46), Vector2(3, 55), Color("#8092b1"), 2, true)
 	draw_portrait(self, 0.64)
 	draw_set_transform(Vector2.ZERO)
 	_draw_tears(head.origin)
