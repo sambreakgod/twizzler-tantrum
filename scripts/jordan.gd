@@ -11,6 +11,12 @@ const SCOLDS := [
 	"COME ON, YOU DONUT!",
 	"IT'S BLOODY RAW!",
 ]
+const SNACK := [
+	"LOOK AT THE STATE OF YOU!",
+	"YOU'RE NOT A CHEF ANYMORE, YOU'RE A SNACK!",
+	"FINALLY, SOMETHING ON THIS MENU HAS SOME FLAVOUR!",
+	"THAT'S THE MOST USEFUL YOU'VE EVER BEEN!",
+]
 const PRAISE := [
 	"NOW THAT'S MORE LIKE IT!",
 	"FINALLY! SOME COMPETENCE!",
@@ -27,6 +33,7 @@ var idle := 0.0
 var weak := 0
 var strong := 0
 var misses := 0
+var snack := false
 var approval := false
 var line := ""
 var idle_visit := false
@@ -75,6 +82,7 @@ func tick(delta: float) -> void:
 		idle_visit = true
 
 func reset() -> void:
+	snack = false
 	age = END
 	cooldown = 0
 	weak = 0
@@ -92,7 +100,7 @@ func _visit(praise: bool) -> bool:
 	strong = 0
 	misses = 0
 	approval = praise
-	line = PRAISE.pick_random() if praise else SCOLDS.pick_random()
+	line = SNACK.pick_random() if snack else (PRAISE.pick_random() if praise else SCOLDS.pick_random())
 	queue_redraw()
 	return true
 
@@ -109,11 +117,12 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if age < ENTER or age > EXIT:
 		return
-	var width := maxf(268, UI.FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 28)
+	var font_size := 16 if line.length() > 43 else 20
+	var width := maxf(268, UI.FONT.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 28)
 	var panel := Rect2(525 - width, 164, width, 62)
 	var tail := PackedVector2Array([Vector2(451, 223), Vector2(466, 244), Vector2(477, 223)])
 	draw_colored_polygon(tail, UI.CREAM)
 	draw_polyline(tail, UI.INK, 4, true)
 	draw_style_box(bubble, panel)
 	draw_string(UI.FONT, panel.position + Vector2(0, 22), "JORDAN RAMSIDE", HORIZONTAL_ALIGNMENT_CENTER, width, 15, Color("#a12a45"))
-	draw_string(UI.FONT, panel.position + Vector2(0, 47), line, HORIZONTAL_ALIGNMENT_CENTER, width, 20, UI.INK)
+	draw_string(UI.FONT, panel.position + Vector2(0, 47), line, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, UI.INK)

@@ -44,7 +44,7 @@ func _run() -> void:
 		_check(game.hits == count + 1, "flick hits once")
 		if shot == 0:
 			_check(game.stuck.size() == 1, "second impact sticks to clothing")
-		await _ticks(30)
+		await _ticks(115)
 
 	_touch(Vector2(463, 31), true)
 	_touch(Vector2(463, 31), false)
@@ -89,6 +89,7 @@ func _run() -> void:
 	await create_timer(4.6).timeout
 	_check(game.projectiles.is_empty(), "uncollected projectiles expire")
 	await _test_reactions()
+	await _test_appliances()
 	_touch(Vector2(50, 171), true)
 	_touch(Vector2(50, 171), false)
 	_check(game.ui.title.visible and not game.ui.hud.visible, "menu returns to title")
@@ -157,6 +158,71 @@ func _test_reactions() -> void:
 	for i in range(40):
 		game.jordan.hit(300)
 	_check(game.jordan.active() and game.jordan.approval, "strong streak can earn Jordan's approval")
+
+func _test_appliances() -> void:
+	game._reset()
+	game._set_mode(1)
+	for i in range(4):
+		_touch(Vector2(30, 717), true)
+		_touch_drag(Vector2(85, 576))
+		_touch(Vector2(85, 576), false)
+	_check(game.appliances.stored == 3 and game.projectiles.is_empty(), "microwave caps loading at three and consumes the drag")
+	_touch(Vector2(90, 654), true)
+	_touch(Vector2(90, 654), false)
+	_check(game.appliances.cook_time > 0, "Cook starts the microwave")
+	await _ticks(155)
+	_check(game.hits > 0 and game.chef.heat > 0, "hot volley strikes Jeremy and makes him hop")
+	_check(game.chef.damage > game.hits, "hot volley adds extra damage")
+	game._reset()
+	_touch(Vector2(466, 579), true)
+	_touch(Vector2(466, 579), false)
+	_touch(game.chef.parts.torso.position, true)
+	_touch_drag(Vector2(450, 439))
+	_touch(Vector2(450, 439), false)
+	await _ticks(2)
+	_check(game.appliances.jar_loaded and not game.chef.visible, "Grab places Jeremy inside the jar")
+	_touch(Vector2(466, 579), true)
+	_touch(Vector2(466, 579), false)
+	_check(game.appliances.blend_time > 0, "Blend starts the cartoon spin")
+	await _ticks(130)
+	_check(game.chef.twizzler_form and game.chef.visible and game.jordan.snack, "Blend releases living twizzler Jeremy")
+	game._set_mode(2)
+	var mouth: Vector2 = game.chef.mouth()
+	_touch(mouth - Vector2(110, 0), true)
+	_touch_drag(mouth)
+	_touch(mouth, false)
+	_check(game.chef.eaten == 1, "living twizzler Jeremy can be fed")
+	game._set_mode(0)
+	var head: Vector2 = game.chef.parts.head.position
+	_mouse_button(head - Vector2(104, 0), true)
+	_mouse_drag(head + Vector2(25, 0))
+	_mouse_button(head + Vector2(30, 0), false)
+	await _ticks(5)
+	_check(game.hits == 1, "living twizzler Jeremy can be whipped")
+	await _ticks(110)
+	game._set_mode(1)
+	var target: Vector2 = game.chef.parts.torso.position
+	_touch(Vector2(85, target.y), true)
+	_touch_drag(Vector2(133, target.y))
+	_touch(Vector2(232, target.y), false)
+	for frame in range(70):
+		if game.hits > 1:
+			break
+		await _ticks(1)
+	_check(game.hits == 2, "living twizzler Jeremy can be hit by a throw")
+	game.jordan.tick(16.0)
+	_check(game.jordan.active() and game.jordan.line in game.jordan.SNACK, "Jordan uses twizzler-form dialogue")
+	game._reset()
+	_check(not game.chef.twizzler_form and not game.jordan.snack and game.chef.heat == 0, "reset restores the original chef")
+	game.appliances.load_food()
+	game.appliances.cook()
+	game.appliances.jar_loaded = true
+	game.appliances.blend()
+	game._reset()
+	await _ticks(135)
+	_check(game.appliances.stored == 0 and game.appliances.cook_time == 0 and game.appliances.blend_time == 0
+		and not game.appliances.jar_loaded and game.projectiles.is_empty() and not game.chef.twizzler_form,
+		"reset cancels both timers and clears temporary effects")
 
 func _ticks(count: int) -> void:
 	for frame in range(count):

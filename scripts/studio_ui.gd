@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+signal cook_requested
+signal blender_requested
 signal started
 signal menu_requested
 signal mode_selected(index: int)
@@ -29,6 +31,9 @@ var hint: Label
 var sound_buttons: Array[Button] = []
 var touch_id := -1
 var pressed: Button
+var oven_label: Label
+var blender_label: Label
+var blender_button: Button
 
 func _ready() -> void:
 	for group in [title, hud]:
@@ -61,6 +66,12 @@ func _ready() -> void:
 		_picture(button, ICONS[index], Rect2(35, -14, 92, 86))
 		_text(button, MODES[index], Rect2(0, 66, 162, 40), 32)
 		modes.append(button)
+	var cook_button := _button(hud, Rect2(12, 632, 146, 49), "Cook loaded twizzlers", RED)
+	oven_label = _text(cook_button, "", Rect2(0, 0, 146, 49), 18)
+	cook_button.pressed.connect(cook_requested.emit)
+	blender_button = _button(hud, Rect2(402, 553, 126, 48), "Grab Jeremy for the blender", TEAL)
+	blender_label = _text(blender_button, "", Rect2(0, 0, 126, 48), 18)
+	blender_button.pressed.connect(blender_requested.emit)
 	show_title(true)
 
 func show_title(visible: bool) -> void:
@@ -75,6 +86,11 @@ func select_mode(index: int, help: String) -> void:
 		modes[i].set_pressed_no_signal(active)
 		modes[i].position.y = 814 if active else 825
 	hint.text = help
+
+func update_appliances(oven: String, blender: String, grabbing: bool) -> void:
+	oven_label.text = oven
+	blender_label.text = blender
+	blender_button.set_pressed_no_signal(grabbing)
 
 func _sound_control(parent: Control, at: Vector2) -> void:
 	var button := _button(parent, Rect2(at, Vector2(73, 57)), "Mute sound", TEAL)

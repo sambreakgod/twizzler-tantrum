@@ -8,7 +8,7 @@ var players: Array[AudioStreamPlayer] = []
 var next_player := 0
 
 func _ready() -> void:
-	for effect in ["slap", "heavy_slap", "sob", "jordan_shout", "jordan_praise", "bounce", "chew", "swallow", "burp"]:
+	for effect in ["microwave", "appliance_button", "blender", "sizzle", "twizzler_voice", "slap", "heavy_slap", "sob", "jordan_shout", "jordan_praise", "bounce", "chew", "swallow", "burp"]:
 		clips[effect] = _make_clip(effect)
 	for index in range(5):
 		var player := AudioStreamPlayer.new()
@@ -29,7 +29,7 @@ func stop() -> void:
 		player.stop()
 
 func _make_clip(effect: String) -> AudioStreamWAV:
-	var duration: float = {"slap": 0.18, "heavy_slap": 0.27, "sob": 0.79, "jordan_shout": 0.75, "jordan_praise": 0.62, "bounce": 0.12, "chew": 0.65, "swallow": 0.23, "burp": 0.49}[effect]
+	var duration: float = {"microwave": 2.1, "appliance_button": 0.23, "blender": 1.95, "sizzle": 0.55, "twizzler_voice": 0.70, "slap": 0.18, "heavy_slap": 0.27, "sob": 0.79, "jordan_shout": 0.75, "jordan_praise": 0.62, "bounce": 0.12, "chew": 0.65, "swallow": 0.23, "burp": 0.49}[effect]
 	var pcm := PackedByteArray()
 	pcm.resize(int(duration * RATE) * 2)
 	var noise := RandomNumberGenerator.new()
@@ -41,6 +41,19 @@ func _make_clip(effect: String) -> AudioStreamWAV:
 		var sample := 0.0
 		var grit := noise.randf_range(-1, 1)
 		match effect:
+			"appliance_button", "microwave":
+				var beat := fmod(t, 0.23)
+				var beep := sin(TAU * 830 * t) * exp(-beat * 38) * 0.25
+				var motor := sin(TAU * 88 * t) * 0.09 if effect == "microwave" else 0.0
+				sample = beep + motor
+			"blender":
+				phase += TAU * (115 + sin(t * 8) * 36 + t * 90) / RATE
+				sample = (sin(phase) * 0.19 + sin(phase * 3) * 0.12 + grit * 0.14) * minf(t * 6, 1)
+			"sizzle":
+				sample = grit * (0.14 + 0.35 * absf(sin(t * t * 830))) * exp(-t * 4)
+			"twizzler_voice":
+				phase += TAU * (375 - t * 120 + sin(t * 25) * 42) / RATE
+				sample = (sin(phase) * 0.27 + sin(phase * 3) * 0.14) * absf(sin(t * 16))
 			"slap", "heavy_slap":
 				var heavy := effect == "heavy_slap"
 				phase += TAU * lerpf(185, 64 if heavy else 94, minf(1, t * 14)) / RATE
